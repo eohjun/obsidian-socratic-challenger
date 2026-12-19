@@ -8,12 +8,8 @@ import type { ILLMProvider, LLMMessage, LLMResponse, LLMGenerateOptions } from '
 import type { AIProviderType } from '../../domain/constants/model-configs';
 export type { AIProviderType };
 
-export interface AISettings {
-  provider: AIProviderType;
-  apiKeys: Partial<Record<AIProviderType, string>>;
-  models: Partial<Record<AIProviderType, string>>;
-  budgetLimit?: number;
-}
+import type { AISettings } from '../../../types';
+export type { AISettings };
 
 export class AIService {
   private providers: Map<AIProviderType, ILLMProvider> = new Map();

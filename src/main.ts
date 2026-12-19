@@ -8,6 +8,8 @@ import type { ILLMProvider } from './core/domain/interfaces/llm-provider.interfa
 import { AIService, type AIProviderType, initializeAIService, resetAIService } from './core/application/services/ai-service';
 import { ClaudeProvider, OpenAIProvider, GeminiProvider, GrokProvider } from './core/adapters/llm';
 import { AI_PROVIDERS } from './core/domain/constants/model-configs';
+import { migrateModels } from './migrate-models';
+import { MonthlyBudget } from './core/application/services/monthly-budget';
 import { DialogueModal, SocraticChallengerSettingTab } from './views';
 import { DEFAULT_SETTINGS, type SocraticChallengerSettings } from './types';
 
@@ -54,67 +56,42 @@ export default class SocraticChallengerPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const loaded = await this.loadData();
 
-    // Deep merge settings
+    if (loaded?.ai && migrateModels(loaded.ai)) await this.saveData(loaded);
     this.settings = {
       ...DEFAULT_SETTINGS,
+      ...loaded,
       ai: {
         ...DEFAULT_SETTINGS.ai,
-        apiKeys: { ...DEFAULT_SETTINGS.ai.apiKeys },
-        models: { ...DEFAULT_SETTINGS.ai.models },
+        ...loaded?.ai,
+        apiKeys: { ...loaded?.ai?.apiKeys },
+        models: { ...DEFAULT_SETTINGS.ai.models, ...loaded?.ai?.models },
       },
       dialogue: {
         ...DEFAULT_SETTINGS.dialogue,
         defaultQuestionTypes: [...DEFAULT_SETTINGS.dialogue.defaultQuestionTypes],
+        ...loaded?.dialogue,
       },
     };
-
-    if (loaded) {
-      // Merge AI settings
-      if (loaded.ai) {
-        if (loaded.ai.provider) this.settings.ai.provider = loaded.ai.provider;
-        if (loaded.ai.apiKeys) {
-          this.settings.ai.apiKeys = { ...this.settings.ai.apiKeys, ...loaded.ai.apiKeys };
-        }
-        if (loaded.ai.models) {
-          this.settings.ai.models = { ...this.settings.ai.models, ...loaded.ai.models };
-        }
-        if (loaded.ai.budgetLimit !== undefined) {
-          this.settings.ai.budgetLimit = loaded.ai.budgetLimit;
-        }
-      }
-
-      // Merge dialogue settings
-      if (loaded.dialogue) {
-        if (loaded.dialogue.defaultIntensity) {
-          this.settings.dialogue.defaultIntensity = loaded.dialogue.defaultIntensity;
-        }
-        if (loaded.dialogue.defaultQuestionTypes) {
-          this.settings.dialogue.defaultQuestionTypes = loaded.dialogue.defaultQuestionTypes;
-        }
-        if (loaded.dialogue.defaultQuestionCount !== undefined) {
-          this.settings.dialogue.defaultQuestionCount = loaded.dialogue.defaultQuestionCount;
-        }
-        if (loaded.dialogue.autoSaveDialogue !== undefined) {
-          this.settings.dialogue.autoSaveDialogue = loaded.dialogue.autoSaveDialogue;
-        }
-      }
-    }
   }
+
+  private pendingSave = Promise.resolve();
 
   async saveSettings(): Promise<void> {
     this.updateAIService();
-    await this.saveData(this.settings);
+    const write = this.pendingSave.then(() => this.saveData(this.settings));
+    this.pendingSave = write.catch(() => {});
+    return write;
   }
 
   private initializeAIService(): void {
     this.aiService = initializeAIService(this.settings.ai);
 
-    // Register all providers
+    const budget = new MonthlyBudget(this.settings.ai, () => this.saveSettings());
     const providers: [AIProviderType, ILLMProvider][] = [
-      ['claude', new ClaudeProvider()],
-      ['openai', new OpenAIProvider()],
-      ['gemini', new GeminiProvider()],
-      ['grok', new GrokProvider()],
+      ['claude', new ClaudeProvider(budget)],
+      ['openai', new OpenAIProvider(budget)],
+      ['gemini', new GeminiProvider(budget)],
+      ['grok', new GrokProvider(budget)],
     ];
 
     for (const [type, provider] of providers) {
@@ -130,7 +107,10 @@ export default class SocraticChallengerPlugin extends Plugin {
     for (const type of service.getAvailableProviders()) {
       const provider = service.getProvider(type);
       provider?.setApiKey(this.settings.ai.apiKeys[type] ?? '');
-      provider?.setModel(this.settings.ai.models[type] || AI_PROVIDERS[type].defaultModel);
+      provider?.setModel(
+        this.settings.ai.models[type] || AI_PROVIDERS[type].defaultModel,
+        type === 'grok' ? this.settings.ai.grokReasoningEffort : undefined
+      );
     }
   }
 

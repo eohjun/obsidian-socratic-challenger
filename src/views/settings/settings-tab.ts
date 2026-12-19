@@ -5,6 +5,7 @@
 import { App, PluginSettingTab, Setting, DropdownComponent, Notice } from 'obsidian';
 import type SocraticChallengerPlugin from '../../main';
 import type { AIProviderType } from '../../core/application/services/ai-service';
+import { MonthlyBudget } from '../../core/application/services/monthly-budget';
 import { AI_PROVIDERS, getModelsByProvider } from '../../core/domain/constants/model-configs';
 import { IntensityLevel, IntensityLevelEnum } from '../../core/domain/value-objects/intensity-level';
 import { QuestionType, QuestionTypeEnum } from '../../core/domain/value-objects/question-type';
@@ -110,15 +111,16 @@ export class SocraticChallengerSettingTab extends PluginSettingTab {
             AI_PROVIDERS[currentProvider].defaultModel
         );
         dropdown.onChange(async (value) => {
+          if (currentProvider === 'grok') delete this.plugin.settings.ai.grokReasoningEffort;
           this.plugin.settings.ai.models[currentProvider] = value;
           await this.plugin.saveSettings();
         });
       });
 
-    // Budget Limit
+    const usage = MonthlyBudget.current(this.plugin.settings.ai);
     new Setting(containerEl)
       .setName('Budget Limit (USD)')
-      .setDesc('Set monthly API usage budget limit (optional)')
+      .setDesc(`Estimated this month: $${usage.spend.toFixed(4)}${usage.incomplete ? ' + unpriced usage' : ''}. Leave blank for no limit.`)
       .addText((text) => {
         text
           .setPlaceholder('e.g., 10.00')
@@ -127,7 +129,7 @@ export class SocraticChallengerSettingTab extends PluginSettingTab {
           )
           .onChange(async (value) => {
             const numValue = parseFloat(value);
-            this.plugin.settings.ai.budgetLimit = isNaN(numValue)
+            this.plugin.settings.ai.budgetLimit = !Number.isFinite(numValue) || numValue <= 0
               ? undefined
               : numValue;
             await this.plugin.saveSettings();
@@ -226,8 +228,14 @@ export class SocraticChallengerSettingTab extends PluginSettingTab {
     provider: AIProviderType
   ): void {
     const models = getModelsByProvider(provider);
+    const ai = this.plugin.settings.ai;
+    const selected = ai.models[provider];
+    if (selected && !models.some(model => model.id === selected)) {
+      dropdown.addOption(selected, selected + ' (custom)');
+    }
     models.forEach((model) => {
-      dropdown.addOption(model.id, model.displayName);
+      const none = provider === 'grok' && selected === model.id && ai.grokReasoningEffort === 'none';
+      dropdown.addOption(model.id, model.displayName + (none ? ' (no reasoning)' : ''));
     });
   }
 

@@ -12,6 +12,8 @@ export interface AISettings {
   apiKeys: Partial<Record<AIProviderType, string>>;
   models: Partial<Record<AIProviderType, string>>;
   budgetLimit?: number;
+  grokReasoningEffort?: 'none';
+  monthlyUsage?: { month: string; spend: number; incomplete?: boolean };
 }
 
 export interface DialogueSettings {
@@ -31,9 +33,9 @@ export const DEFAULT_SETTINGS: SocraticChallengerSettings = {
     provider: 'claude',
     apiKeys: {},
     models: {
-      claude: 'claude-sonnet-4-6',
-      openai: 'gpt-5.4-mini',
-      gemini: 'gemini-2.5-flash',
+      claude: AI_PROVIDERS.claude.defaultModel,
+      openai: AI_PROVIDERS.openai.defaultModel,
+      gemini: AI_PROVIDERS.gemini.defaultModel,
       grok: AI_PROVIDERS.grok.defaultModel,
     },
     budgetLimit: undefined,

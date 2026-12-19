@@ -19,10 +19,7 @@ export class ClaudeProvider extends BaseProvider {
       const json = await this.makeRequest<Record<string, unknown>>({
         url: `${this.config.endpoint}/models`,
         method: 'GET',
-        headers: {
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-        },
+        headers: getAnthropicHeaders(apiKey),
       });
       return Array.isArray((json as { data?: unknown }).data);
     } catch {
@@ -46,7 +43,7 @@ export class ClaudeProvider extends BaseProvider {
 
       const result = parseAnthropicResponse(json);
       if (!result.success) {
-        return { success: false, content: '', error: result.error };
+        return { success: false, content: '', error: result.error, usage: result.usage };
       }
 
       return {

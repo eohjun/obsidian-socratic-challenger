@@ -6,11 +6,15 @@
 import { requestUrl, RequestUrlParam } from 'obsidian';
 import type { ILLMProvider, LLMMessage, LLMResponse, LLMGenerateOptions } from '../../domain/interfaces/llm-provider.interface';
 import type { AIProviderType } from '../../application/services/ai-service';
+import type { MonthlyBudget } from '../../application/services/monthly-budget';
 import { AI_PROVIDERS, calculateCost, getModelConfig } from '../../domain/constants/model-configs';
 
 export abstract class BaseProvider implements ILLMProvider {
   protected apiKey: string = '';
   protected model: string = '';
+  protected reasoningEffort?: 'none';
+
+  constructor(private readonly budget?: MonthlyBudget) {}
 
   abstract readonly providerType: AIProviderType;
   abstract readonly name: string;
@@ -27,7 +31,8 @@ export abstract class BaseProvider implements ILLMProvider {
     this.apiKey = apiKey;
   }
 
-  setModel(modelId: string): void {
+  setModel(modelId: string, reasoningEffort?: 'none'): void {
+    this.reasoningEffort = reasoningEffort;
     this.model = modelId;
   }
 
@@ -92,11 +97,14 @@ export abstract class BaseProvider implements ILLMProvider {
     }
 
     const model = this.modelId;
+    const blocked = this.budget?.check(model);
+    if (blocked) return { success: false, content: '', error: blocked };
     const response = await this.requestCompletion(messages, options);
     const usage = response.usage;
     if (usage && (usage.inputTokens || usage.outputTokens) && getModelConfig(model)) {
       usage.cost = calculateCost(model, usage.inputTokens, usage.outputTokens);
     }
+    if (usage) await this.budget?.record(usage.cost);
     return response;
   }
 

@@ -46,7 +46,7 @@ export interface ILLMProvider {
   /**
    * 모델 설정
    */
-  setModel(modelId: string): void;
+  setModel(modelId: string, reasoningEffort?: 'none'): void;
 
   /**
    * 텍스트 생성
