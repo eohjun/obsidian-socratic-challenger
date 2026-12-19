@@ -8,7 +8,7 @@
 import { BaseProvider } from './base-provider';
 import type { AIProviderType } from '../../application/services/ai-service';
 import type { LLMMessage, LLMResponse, LLMGenerateOptions } from '../../domain/interfaces/llm-provider.interface';
-import { buildAnthropicBody, parseAnthropicResponse } from 'obsidian-llm-shared';
+import { buildAnthropicBody, parseAnthropicResponse, getAnthropicHeaders } from 'obsidian-llm-shared';
 
 export class ClaudeProvider extends BaseProvider {
   readonly providerType: AIProviderType = 'claude';
@@ -30,11 +30,7 @@ export class ClaudeProvider extends BaseProvider {
     }
   }
 
-  async generate(messages: LLMMessage[], options?: LLMGenerateOptions): Promise<LLMResponse> {
-    if (!this.isAvailable()) {
-      return { success: false, content: '', error: 'API 키가 설정되지 않았습니다.' };
-    }
-
+  protected async requestCompletion(messages: LLMMessage[], options?: LLMGenerateOptions): Promise<LLMResponse> {
     try {
       const body = buildAnthropicBody(messages, this.modelId, {
         maxTokens: options?.maxTokens,
@@ -44,11 +40,7 @@ export class ClaudeProvider extends BaseProvider {
       const json = await this.makeRequest<Record<string, unknown>>({
         url: `${this.config.endpoint}/messages`,
         method: 'POST',
-        headers: {
-          'x-api-key': this.apiKey,
-          'anthropic-version': '2023-06-01',
-          'Content-Type': 'application/json',
-        },
+        headers: getAnthropicHeaders(this.apiKey),
         body: JSON.stringify(body),
       });
 
@@ -60,11 +52,7 @@ export class ClaudeProvider extends BaseProvider {
       return {
         success: true,
         content: result.text,
-        usage: {
-          inputTokens: result.usage.inputTokens,
-          outputTokens: result.usage.outputTokens,
-          totalTokens: result.usage.totalTokens,
-        },
+        usage: result.usage,
       };
     } catch (error) {
       return this.handleError(error);

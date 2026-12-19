@@ -5,7 +5,8 @@
 
 import type { ILLMProvider, LLMMessage, LLMResponse, LLMGenerateOptions } from '../../domain/interfaces/llm-provider.interface';
 
-export type AIProviderType = 'claude' | 'openai' | 'gemini' | 'grok';
+import type { AIProviderType } from '../../domain/constants/model-configs';
+export type { AIProviderType };
 
 export interface AISettings {
   provider: AIProviderType;

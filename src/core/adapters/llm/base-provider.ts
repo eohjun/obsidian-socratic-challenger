@@ -6,7 +6,7 @@
 import { requestUrl, RequestUrlParam } from 'obsidian';
 import type { ILLMProvider, LLMMessage, LLMResponse, LLMGenerateOptions } from '../../domain/interfaces/llm-provider.interface';
 import type { AIProviderType } from '../../application/services/ai-service';
-import { AI_PROVIDERS } from '../../domain/constants/model-configs';
+import { AI_PROVIDERS, calculateCost, getModelConfig } from '../../domain/constants/model-configs';
 
 export abstract class BaseProvider implements ILLMProvider {
   protected apiKey: string = '';
@@ -71,9 +71,6 @@ export abstract class BaseProvider implements ILLMProvider {
    * Normalize various error types to standard format
    */
   private normalizeError(error: unknown): { message: string; code: string } {
-    // Log full error for debugging
-    console.error('[Socratic Challenger] API Error:', error);
-
     if (error instanceof Error) {
       if (error.message.includes('429') || error.message.includes('rate')) {
         return { message: '요청 한도를 초과했습니다. 잠시 후 다시 시도해주세요.', code: 'RATE_LIMIT' };
@@ -89,7 +86,21 @@ export abstract class BaseProvider implements ILLMProvider {
     return { message: '알 수 없는 오류가 발생했습니다.', code: 'UNKNOWN' };
   }
 
-  abstract generate(messages: LLMMessage[], options?: LLMGenerateOptions): Promise<LLMResponse>;
+  async generate(messages: LLMMessage[], options?: LLMGenerateOptions): Promise<LLMResponse> {
+    if (!this.isAvailable()) {
+      return { success: false, content: '', error: 'API 키가 설정되지 않았습니다.' };
+    }
+
+    const model = this.modelId;
+    const response = await this.requestCompletion(messages, options);
+    const usage = response.usage;
+    if (usage && (usage.inputTokens || usage.outputTokens) && getModelConfig(model)) {
+      usage.cost = calculateCost(model, usage.inputTokens, usage.outputTokens);
+    }
+    return response;
+  }
+
+  protected abstract requestCompletion(messages: LLMMessage[], options?: LLMGenerateOptions): Promise<LLMResponse>;
 
   /**
    * Test API key validity - must be implemented by each provider

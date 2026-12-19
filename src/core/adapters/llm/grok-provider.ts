@@ -7,7 +7,7 @@
 import { BaseProvider } from './base-provider';
 import type { AIProviderType } from '../../application/services/ai-service';
 import type { LLMMessage, LLMResponse, LLMGenerateOptions } from '../../domain/interfaces/llm-provider.interface';
-import { buildGrokBody, parseGrokResponse } from 'obsidian-llm-shared';
+import { buildGrokBody, parseGrokResponse, getGrokHeaders } from 'obsidian-llm-shared';
 
 export class GrokProvider extends BaseProvider {
   readonly providerType: AIProviderType = 'grok';
@@ -26,11 +26,7 @@ export class GrokProvider extends BaseProvider {
     }
   }
 
-  async generate(messages: LLMMessage[], options?: LLMGenerateOptions): Promise<LLMResponse> {
-    if (!this.isAvailable()) {
-      return { success: false, content: '', error: 'API 키가 설정되지 않았습니다.' };
-    }
-
+  protected async requestCompletion(messages: LLMMessage[], options?: LLMGenerateOptions): Promise<LLMResponse> {
     try {
       const body = buildGrokBody(messages, this.modelId, {
         maxTokens: options?.maxTokens,
@@ -40,7 +36,7 @@ export class GrokProvider extends BaseProvider {
       const json = await this.makeRequest<Record<string, unknown>>({
         url: `${this.config.endpoint}/chat/completions`,
         method: 'POST',
-        headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
+        headers: getGrokHeaders(this.apiKey),
         body: JSON.stringify(body),
       });
 
@@ -52,11 +48,7 @@ export class GrokProvider extends BaseProvider {
       return {
         success: true,
         content: result.text,
-        usage: {
-          inputTokens: result.usage.inputTokens,
-          outputTokens: result.usage.outputTokens,
-          totalTokens: result.usage.totalTokens,
-        },
+        usage: result.usage,
       };
     } catch (error) {
       return this.handleError(error);

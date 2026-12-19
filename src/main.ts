@@ -5,14 +5,14 @@
 
 import { Plugin, Notice, TFile } from 'obsidian';
 import type { ILLMProvider } from './core/domain/interfaces/llm-provider.interface';
-import { AIService, type AIProviderType, initializeAIService, updateAIServiceSettings, getAIService } from './core/application/services/ai-service';
+import { AIService, type AIProviderType, initializeAIService, resetAIService } from './core/application/services/ai-service';
 import { ClaudeProvider, OpenAIProvider, GeminiProvider, GrokProvider } from './core/adapters/llm';
 import { AI_PROVIDERS } from './core/domain/constants/model-configs';
 import { DialogueModal, SocraticChallengerSettingTab } from './views';
 import { DEFAULT_SETTINGS, type SocraticChallengerSettings } from './types';
 
 export default class SocraticChallengerPlugin extends Plugin {
-  settings!: SocraticChallengerSettings;
+  declare settings: SocraticChallengerSettings;
   private aiService: AIService | null = null;
 
   async onload(): Promise<void> {
@@ -42,6 +42,12 @@ export default class SocraticChallengerPlugin extends Plugin {
 
   async onunload(): Promise<void> {
     console.log('Socratic Challenger plugin unloaded');
+    if (this.aiService) {
+      for (const type of this.aiService.getAvailableProviders()) {
+        this.aiService.getProvider(type)?.setApiKey('');
+      }
+    }
+    resetAIService();
     this.aiService = null;
   }
 
@@ -96,8 +102,8 @@ export default class SocraticChallengerPlugin extends Plugin {
   }
 
   async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
     this.updateAIService();
+    await this.saveData(this.settings);
   }
 
   private initializeAIService(): void {
@@ -111,40 +117,21 @@ export default class SocraticChallengerPlugin extends Plugin {
       ['grok', new GrokProvider()],
     ];
 
-    providers.forEach(([type, provider]) => {
-      // Set API key if available
-      const apiKey = this.settings.ai.apiKeys[type];
-      if (apiKey) {
-        provider.setApiKey(apiKey);
-      }
-
-      // Set model
-      const model = this.settings.ai.models[type] ?? AI_PROVIDERS[type].defaultModel;
-      provider.setModel(model);
-
-      this.aiService?.registerProvider(type, provider);
-    });
+    for (const [type, provider] of providers) {
+      this.aiService.registerProvider(type, provider);
+    }
+    this.updateAIService();
   }
 
   private updateAIService(): void {
-    updateAIServiceSettings(this.settings.ai);
-
-    // Update provider configurations
-    const service = getAIService();
+    const service = this.aiService;
     if (!service) return;
-
-    (['claude', 'openai', 'gemini', 'grok'] as AIProviderType[]).forEach((type) => {
+    service.updateSettings(this.settings.ai);
+    for (const type of service.getAvailableProviders()) {
       const provider = service.getProvider(type);
-      if (provider) {
-        const apiKey = this.settings.ai.apiKeys[type];
-        if (apiKey) {
-          provider.setApiKey(apiKey);
-        }
-
-        const model = this.settings.ai.models[type] ?? AI_PROVIDERS[type].defaultModel;
-        provider.setModel(model);
-      }
-    });
+      provider?.setApiKey(this.settings.ai.apiKeys[type] ?? '');
+      provider?.setModel(this.settings.ai.models[type] || AI_PROVIDERS[type].defaultModel);
+    }
   }
 
   getCurrentProvider(): ILLMProvider | undefined {

@@ -2,6 +2,7 @@
  * Plugin Settings Types
  */
 
+import { AI_PROVIDERS } from './core/domain/constants/model-configs';
 import type { AIProviderType } from './core/application/services/ai-service';
 import { IntensityLevelEnum } from './core/domain/value-objects/intensity-level';
 import { QuestionTypeEnum } from './core/domain/value-objects/question-type';
@@ -33,7 +34,7 @@ export const DEFAULT_SETTINGS: SocraticChallengerSettings = {
       claude: 'claude-sonnet-4-6',
       openai: 'gpt-5.4-mini',
       gemini: 'gemini-2.5-flash',
-      grok: 'grok-4-1-fast',
+      grok: AI_PROVIDERS.grok.defaultModel,
     },
     budgetLimit: undefined,
   },
