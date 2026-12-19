@@ -72,6 +72,11 @@ export default class SocraticChallengerPlugin extends Plugin {
         ...loaded?.dialogue,
       },
     };
+    for (const provider of ['claude', 'openai'] as const) {
+      if (!this.settings.ai.models[provider]?.trim()) {
+        this.settings.ai.models[provider] = AI_PROVIDERS[provider].defaultModel;
+      }
+    }
   }
 
   private pendingSave = Promise.resolve();

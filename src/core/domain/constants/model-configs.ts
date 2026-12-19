@@ -1,14 +1,16 @@
-/**
- * Model Configs — Re-exports from shared package (obsidian-llm-shared)
- *
- * All model data is centralized in the shared package.
- * To update models: modify obsidian-llm-shared, then `npm update` here.
- */
+import { AI_PROVIDERS as sharedProviders, migrateModelId } from 'obsidian-llm-shared';
+
+// Preserve the dialogue tiers without mutating the shared economy defaults.
+export const AI_PROVIDERS = {
+  ...sharedProviders,
+  claude: { ...sharedProviders.claude, defaultModel: migrateModelId('claude', 'claude-sonnet-4-6') },
+  openai: { ...sharedProviders.openai, defaultModel: migrateModelId('openai', 'gpt-5.4-mini') },
+};
+
 export {
   type AIProviderType,
   type AIProviderConfig,
   type ModelConfig,
-  AI_PROVIDERS,
   MODEL_CONFIGS,
   getModelsByProvider,
   getModelConfig,

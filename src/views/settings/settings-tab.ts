@@ -107,7 +107,7 @@ export class SocraticChallengerSettingTab extends PluginSettingTab {
         this.modelDropdown = dropdown;
         this.populateModelDropdown(dropdown, currentProvider);
         dropdown.setValue(
-          this.plugin.settings.ai.models[currentProvider] ??
+          this.plugin.settings.ai.models[currentProvider] ||
             AI_PROVIDERS[currentProvider].defaultModel
         );
         dropdown.onChange(async (value) => {
@@ -252,7 +252,7 @@ export class SocraticChallengerSettingTab extends PluginSettingTab {
 
     // Set default value
     this.modelDropdown.setValue(
-      this.plugin.settings.ai.models[provider] ??
+      this.plugin.settings.ai.models[provider] ||
         AI_PROVIDERS[provider].defaultModel
     );
   }

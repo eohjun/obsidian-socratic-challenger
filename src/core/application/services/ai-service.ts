@@ -5,7 +5,7 @@
 
 import type { ILLMProvider, LLMMessage, LLMResponse, LLMGenerateOptions } from '../../domain/interfaces/llm-provider.interface';
 
-import type { AIProviderType } from '../../domain/constants/model-configs';
+import { AI_PROVIDERS, type AIProviderType } from '../../domain/constants/model-configs';
 export type { AIProviderType };
 
 import type { AISettings } from '../../../types';
@@ -51,7 +51,7 @@ export class AIService {
    * Get current model
    */
   getCurrentModel(): string | undefined {
-    return this.settings.models[this.settings.provider];
+    return this.settings.models[this.settings.provider] || AI_PROVIDERS[this.settings.provider].defaultModel;
   }
 
   /**

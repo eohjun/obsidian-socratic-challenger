@@ -122,3 +122,59 @@ test('Claude and Gemini authenticate without URL keys and reject incomplete text
     }
   }
 });
+
+test('dialogue defaults, blank values and explicit selections agree across menu and requests', async () => {
+  const requests = [];
+  let dropdown;
+  class Setting {
+    setName(name) { this.name = name; return this; }
+    setDesc() { return this; }
+    addButton() { return this; }
+    addText() { return this; }
+    addDropdown(render) {
+      if (this.name !== 'Model') return this;
+      dropdown = {
+        options: new Set(),
+        addOption(id) { this.options.add(id); return this; },
+        setValue(id) { this.value = id; return this; },
+        onChange(fn) { this.select = fn; return this; },
+      };
+      render(dropdown);
+      return this;
+    }
+  }
+  const { default: Plugin } = load('src/main.ts', {
+    Plugin: class {}, Modal: class {}, PluginSettingTab: class {}, Setting,
+    requestUrl: async req => {
+      requests.push(JSON.parse(req.body).model);
+      return { json: { content: [{ type: 'text', text: 'done' }], choices: [{ message: { content: 'done' } }] } };
+    },
+  });
+  const defaults = { claude: 'claude-sonnet-5-5', openai: 'gpt-6.1-terra' };
+  for (const [models, expected] of [
+    [undefined, defaults],
+    [{ claude: '', openai: ' ' }, defaults],
+    [{ claude: 'claude-haiku-5-5', openai: 'gpt-6-luna' }, { claude: 'claude-haiku-5-5', openai: 'gpt-6-luna' }],
+    [{ claude: 'my-claude', openai: 'my-gpt' }, { claude: 'my-claude', openai: 'my-gpt' }],
+  ]) {
+    const plugin = new Plugin();
+    let saved;
+    plugin.loadData = async () => models ? { ai: { models } } : null;
+    plugin.saveData = async data => { saved = structuredClone(data); };
+    plugin.addSettingTab = tab => { plugin.tab = tab; };
+    plugin.addCommand = plugin.addRibbonIcon = () => {};
+    await plugin.onload();
+    for (const [provider, model] of Object.entries(expected)) {
+      plugin.settings.ai.provider = provider;
+      plugin.settings.ai.apiKeys[provider] = 'fixture';
+      await plugin.saveSettings();
+      plugin.tab.renderAISettings({ createEl() {} });
+      assert.ok(dropdown.options.has(model));
+      assert.equal(dropdown.value, model);
+      assert.equal(saved.ai.models[provider], model);
+      assert.equal(plugin.aiService.getCurrentModel(), model);
+      assert.equal((await plugin.getCurrentProvider().simpleGenerate('test')).success, true);
+      assert.equal(requests.pop(), model);
+    }
+  }
+});
